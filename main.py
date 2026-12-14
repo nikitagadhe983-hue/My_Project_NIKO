@@ -60,8 +60,8 @@ class VoiceSmart:
         self.voice_feedback = VoiceFeedback(rate=175)
         self.language = os.getenv("VOICESMART_LANGUAGE", "English")
         self.lang_code = LANGUAGES.get(self.language, "en-IN")
-        self.ollama_url = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434/api/chat")
-        self.ollama_model = os.getenv("OLLAMA_MODEL", "llama3.2")
+        self.ollama_url = os.getenv("OLLAMA_URL")
+        self.ollama_model = os.getenv("OLLAMA_MODEL")
         self.home = Path.home()
         self.command_processor = CommandProcessor()
         self.paused = False
