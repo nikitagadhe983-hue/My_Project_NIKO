@@ -1,0 +1,11 @@
+﻿.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+*.log
+data/
+models/**/*.onnx
+models/**/*.zip
+models/vosk-model-small-en-us-0.15/
+whisper_test.wav
