@@ -341,7 +341,8 @@ class VoiceSmart:
             return
 
         if not parsed.get("success", False):
-            self.say("I didn't understand that command. Please try again.")
+            print("[NIKO] Unknown command. Sending to local AI...", flush=True)
+            self.ask_local_ai(command)
             return
 
         intent = parsed.get("intent")
@@ -351,10 +352,6 @@ class VoiceSmart:
             f"Command intent: {intent} | Target: {target}",
             flush=True
         )
-
-        if not parsed["success"]:
-            self.ask_local_ai(command)
-            return
 
         # Module 1 / listening controls
         if intent == "pause_assistant":

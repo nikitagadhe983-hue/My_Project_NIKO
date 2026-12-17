@@ -67,7 +67,7 @@ class OfflineSpeechRecognizer:
     def _score(text, markers):
         return sum(1 for word in markers if word in text.lower())
 
-    
+
     def transcribe(self, audio_data):
         raw_audio = audio_data.get_raw_data(
             convert_rate=self.SAMPLE_RATE,
@@ -153,7 +153,7 @@ class OfflineSpeechRecognizer:
 
         # English: accept English text even if Whisper
         # incorrectly identifies its language as Hindi or Thai.
-        if language == "en":
+        if language == "en" and probability >= 0.65:
             return whisper_text
 
         # Retry unsupported/incorrect language detections as English.
@@ -165,6 +165,79 @@ class OfflineSpeechRecognizer:
             vad_filter=True,
             condition_on_previous_text=False,
         )
+        # TEMPORARY: Compare Hindi and Marathi model output
+        # when Whisper detects an Indic language but returns Latin text.
+        if True:
+            hindi_text = self._indic_transcribe(
+                self.hindi, samples
+            )
+            marathi_text = self._indic_transcribe(
+                self.marathi, samples
+            )
+
+            print(
+                f"[NIKO ASR TEST] Hindi model: {hindi_text!r}",
+                flush=True,
+            )
+            print(
+                f"[NIKO ASR TEST] Marathi model: {marathi_text!r}",
+                flush=True,
+            )
+
+            # Prefer Indic output for supported Hindi/Marathi app commands.
+            for indic_text in (hindi_text, marathi_text):
+                candidate = indic_text.lower()
+
+                has_open_action = any(
+                    word in candidate
+                    for word in ("खोलो", "खोल", "उघड")
+                )
+
+                has_close_action = any(
+                    word in candidate
+                    for word in ("बंद करो", "बंद करा", "बंद कर")
+                )
+
+                has_youtube = any(
+                    word in candidate
+                    for word in ("यूट्यूब", "युतुबे", "यु ट्युब")
+                )
+
+                has_google = any(
+                    word in candidate
+                    for word in ("गूगल", "गुगल")
+                )
+
+                has_calculator = any(
+                    word in candidate
+                    for word in ("कैलकुलेटर", "कॅल्क्युलेटर")
+                )
+
+                has_notepad = any(
+                    word in candidate
+                    for word in (
+                        "नोटपैड",
+                        "नोटपॅड",
+                        "नोट पैड",
+                        "नोट पैड़",
+                        "नोट पॅड",
+                    )
+                )
+
+                has_target = (
+                    has_youtube
+                    or has_google
+                    or has_calculator
+                    or has_notepad
+                )
+
+                if (has_open_action or has_close_action) and has_target:
+                    print(
+                        f"[NIKO ASR] Selected Indic: {indic_text!r}",
+                        flush=True,
+                    )
+                    return indic_text
+
 
         english_text = " ".join(
             segment.text.strip() for segment in english_segments

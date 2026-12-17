@@ -58,15 +58,17 @@ class WakeWordDetector:
                 "hey nicole",
             )
 
-            if text not in accepted_phrases:
+            if not any(text.startswith(phrase) for phrase in accepted_phrases):
                 return False
 
             words = result.get("result", [])
 
-            if len(words) != 2:
+            if len(words) < 2:
                 return False
 
-            recognized_words = [word.get("word", "") for word in words]
+            recognized_words = [
+                word.get("word", "") for word in words[:2]
+            ]
 
             if recognized_words[0] != "hey":
                 return False
@@ -74,12 +76,15 @@ class WakeWordDetector:
             if recognized_words[1] not in ("niko", "nico", "nikko", "nicole"):
                 return False
 
-            confidences = [word.get("conf", 0) for word in words]
+            confidences = [
+                word.get("conf", 0) for word in words[:2]
+            ]
 
-            if min(confidences) < 0.40:
+            if min(confidences) < 0.35:
                 return False
 
             return True
+
 
         except (ValueError, TypeError, KeyError):
             return False
