@@ -2,8 +2,6 @@
 import os
 import queue
 import threading
-import pyttsx3
-
 
 class VoiceFeedback:
     """Thread-safe Windows voice feedback using a dedicated SAPI5 thread."""
@@ -47,8 +45,9 @@ class VoiceFeedback:
 
         return rate
 
+
     def _speech_worker(self):
-        """Initialize and operate the speech engine on this thread."""
+        """Create a fresh SAPI5 engine for every speech request."""
         pythoncom = None
 
         try:
@@ -56,28 +55,8 @@ class VoiceFeedback:
                 import pythoncom
                 pythoncom.CoInitialize()
 
-                self._engine = pyttsx3.init(driverName="sapi5")
-            else:
-                self._engine = pyttsx3.init()
-
-            self._engine.setProperty("rate", self._rate)
-            self._engine.setProperty("volume", 1.0)
-
-            print("Voice feedback initialized successfully.", flush=True)
-
-        except Exception as error:
-            self._engine_error = error
-            print(f"Voice feedback unavailable: {error}", flush=True)
-
-        finally:
             self._ready.set()
 
-        if self._engine is None:
-            if pythoncom is not None:
-                pythoncom.CoUninitialize()
-            return
-
-        try:
             while True:
                 task = self._queue.get()
 
@@ -88,20 +67,33 @@ class VoiceFeedback:
 
                 try:
                     if action == "speak":
-                        self._engine.say(value)
-                        self._engine.runAndWait()
+                        engine = pyttsx3.init(
+                            driverName="sapi5" if os.name == "nt" else None
+                        )
+                        self._engine = engine
+
+                        engine.setProperty("rate", self._rate)
+                        engine.setProperty("volume", 1.0)
+                        engine.say(value)
+                        engine.runAndWait()
+                        engine.stop()
+
+                        self._engine = None
+                        del engine
+
                         result["success"] = True
 
                     elif action == "rate":
-                        self._engine.setProperty("rate", value)
                         self._rate = value
                         result["success"] = True
 
                     elif action == "stop":
-                        self._engine.stop()
+                        if self._engine is not None:
+                            self._engine.stop()
                         result["success"] = True
 
                 except Exception as error:
+                    self._engine = None
                     print(f"Voice feedback error: {error}", flush=True)
                     result["success"] = False
 
@@ -109,16 +101,22 @@ class VoiceFeedback:
                     if completed is not None:
                         completed.set()
 
-        finally:
-            try:
-                self._engine.stop()
-            except Exception:
-                pass
+        except Exception as error:
+            self._engine_error = error
+            print(f"Voice feedback worker error: {error}", flush=True)
+            self._ready.set()
 
-            self._engine = None
+        finally:
+            if self._engine is not None:
+                try:
+                    self._engine.stop()
+                except Exception:
+                    pass
+                self._engine = None
 
             if pythoncom is not None:
                 pythoncom.CoUninitialize()
+
 
     @property
     def muted(self):

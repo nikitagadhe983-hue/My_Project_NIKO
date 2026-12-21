@@ -3,6 +3,8 @@
 import numpy as np
 import sherpa_onnx
 from faster_whisper import WhisperModel
+from modules.desktop_automation import DesktopAutomation
+from difflib import SequenceMatcher
 
 
 class OfflineSpeechRecognizer:
@@ -22,6 +24,11 @@ class OfflineSpeechRecognizer:
 
     def __init__(self):
         root = Path(__file__).resolve().parents[1]
+        self.desktop = DesktopAutomation()
+        self.approved_targets = {
+            **self.desktop.applications,
+            **self.desktop.websites,
+        }
         model_dir = root / "models" / "indicconformer"
 
         hindi_path = model_dir / "hi" / "model.int8.onnx"
@@ -68,6 +75,128 @@ class OfflineSpeechRecognizer:
         return sum(1 for word in markers if word in text.lower())
 
 
+    @staticmethod
+    def _clean_command_text(text):
+        import unicodedata
+
+        text = str(text or "").lower().strip()
+
+        cleaned = "".join(
+            char if (
+                char.isspace()
+                or unicodedata.category(char)[0] in ("L", "M", "N")
+            ) else " "
+            for char in text
+        )
+
+        return " ".join(cleaned.split())
+
+
+    def _resolve_command(self, text):
+        text = self._clean_command_text(text)
+
+        if not text:
+            return None
+
+        open_actions = (
+            "open", "launch", "start",
+            "खोलो", "खोल", "ओपन", "शुरू करो",
+            "उघड", "उघडा", "उघडून",
+        )
+
+        close_actions = (
+            "close", "quit", "exit",
+            "turn off", "बंद करो", "बंद कर",
+            "क्लोज", "बंद करा", "बंद करणे",
+        )
+
+        action = None
+
+        if any(word in text for word in open_actions):
+            action = "open"
+
+        if any(word in text for word in close_actions):
+            if action is None or any(
+                word in text for word in close_actions
+            ):
+                action = "close"
+
+        if action is None:
+            return None
+
+        matched_targets = []
+
+        for target, aliases in self.desktop.target_aliases.items():
+            if target not in self.approved_targets:
+                continue
+
+            for alias in aliases:
+                alias = self._clean_command_text(alias)
+
+                if not alias:
+                    continue
+
+                if alias in text:
+                    matched_targets.append((len(alias), target))
+                    break
+	        # Fuzzy fallback for small speech recognition errors.
+        if not matched_targets:
+            words = text.split()
+
+            for target, aliases in self.desktop.target_aliases.items():
+                if target not in self.approved_targets:
+                    continue
+
+                for alias in aliases:
+                    alias = self._clean_command_text(alias)
+                    alias_compact = alias.replace(" ", "")
+
+                    if len(alias_compact) < 5:
+                        continue
+
+                    for start in range(len(words)):
+                        for size in range(1, 4):
+                            phrase = words[start:start + size]
+
+                            if not phrase:
+                                continue
+
+                            spoken = "".join(phrase)
+
+                            if abs(len(spoken) - len(alias_compact)) > 1:
+                                continue
+
+                            similarity = SequenceMatcher(
+                                None,
+                                spoken,
+                                alias_compact
+                            ).ratio()
+
+                            if similarity >= 0.82:
+                                matched_targets.append(
+                                    (len(alias_compact), target)
+                                )
+                                break
+
+                        if matched_targets:
+                            break
+
+                    if matched_targets:
+                        break
+
+                if matched_targets:
+                    break
+
+        if not matched_targets:
+            return None
+
+        matched_targets.sort(reverse=True)
+        target = matched_targets[0][1]
+
+        return f"{action} {target}"
+
+
+
     def transcribe(self, audio_data):
         raw_audio = audio_data.get_raw_data(
             convert_rate=self.SAMPLE_RATE,
@@ -86,6 +215,12 @@ class OfflineSpeechRecognizer:
         rms = float(np.sqrt(np.mean(samples ** 2)))
         duration = samples.size / self.SAMPLE_RATE
 
+        print(
+            f"[ASR AUDIO] Duration: {duration:.2f}s | "
+            f"RMS: {rms:.4f} | Peak: {peak:.4f}",
+            flush=True,
+        )
+
         if duration < 0.35 or rms < 0.008 or peak < 0.025:
             return ""
 
@@ -94,7 +229,7 @@ class OfflineSpeechRecognizer:
             beam_size=1,
             best_of=1,
             language=None,
-            vad_filter=True,
+            vad_filter=False,
             condition_on_previous_text=False,
         )
 
@@ -130,33 +265,41 @@ class OfflineSpeechRecognizer:
             for char in whisper_text
         )
 
-        # Hindi and Marathi: use IndicConformer when
-        # Whisper has recognized Devanagari script.
-        if has_devanagari:
-            if language == "mr":
-                return self._indic_transcribe(self.marathi, samples)
+        open_actions = (
+            "open", "launch", "start",
+            "खोलो", "खोल", "ओपन",
+            "उघड", "उघडा",
+        )
 
-            if language == "hi":
-                return self._indic_transcribe(self.hindi, samples)
+        close_actions = (
+            "close", "quit", "exit",
+            "turn off", "बंद करो", "बंद कर",
+            "क्लोज", "बंद करा",
+        )
 
-            hindi_score = self._score(
-                whisper_text, self.HINDI_MARKERS
-            )
-            marathi_score = self._score(
-                whisper_text, self.MARATHI_MARKERS
-            )
+        command_text = self._clean_command_text(whisper_text)
 
-            if marathi_score > hindi_score:
-                return self._indic_transcribe(self.marathi, samples)
+        has_command_action = any(
+            action in command_text
+            for action in open_actions + close_actions
+        )
 
-            return self._indic_transcribe(self.hindi, samples)
+        # Compare multiple recognition engines when necessary.
+        compare_models = (
+            language in ("hi", "mr")
+            or probability < 0.65
+            or has_devanagari
+            or has_command_action
+        )
 
-        # English: accept English text even if Whisper
-        # incorrectly identifies its language as Hindi or Thai.
-        if language == "en" and probability >= 0.65:
+        if not compare_models:
             return whisper_text
 
-        # Retry unsupported/incorrect language detections as English.
+        english_text = ""
+        hindi_text = ""
+        marathi_text = ""
+
+        # English retry
         english_segments, _ = self.whisper.transcribe(
             samples,
             beam_size=1,
@@ -165,89 +308,80 @@ class OfflineSpeechRecognizer:
             vad_filter=True,
             condition_on_previous_text=False,
         )
-        # TEMPORARY: Compare Hindi and Marathi model output
-        # when Whisper detects an Indic language but returns Latin text.
-        if True:
-            hindi_text = self._indic_transcribe(
-                self.hindi, samples
-            )
-            marathi_text = self._indic_transcribe(
-                self.marathi, samples
-            )
-
-            print(
-                f"[NIKO ASR TEST] Hindi model: {hindi_text!r}",
-                flush=True,
-            )
-            print(
-                f"[NIKO ASR TEST] Marathi model: {marathi_text!r}",
-                flush=True,
-            )
-
-            # Prefer Indic output for supported Hindi/Marathi app commands.
-            for indic_text in (hindi_text, marathi_text):
-                candidate = indic_text.lower()
-
-                has_open_action = any(
-                    word in candidate
-                    for word in ("खोलो", "खोल", "उघड")
-                )
-
-                has_close_action = any(
-                    word in candidate
-                    for word in ("बंद करो", "बंद करा", "बंद कर")
-                )
-
-                has_youtube = any(
-                    word in candidate
-                    for word in ("यूट्यूब", "युतुबे", "यु ट्युब")
-                )
-
-                has_google = any(
-                    word in candidate
-                    for word in ("गूगल", "गुगल")
-                )
-
-                has_calculator = any(
-                    word in candidate
-                    for word in ("कैलकुलेटर", "कॅल्क्युलेटर")
-                )
-
-                has_notepad = any(
-                    word in candidate
-                    for word in (
-                        "नोटपैड",
-                        "नोटपॅड",
-                        "नोट पैड",
-                        "नोट पैड़",
-                        "नोट पॅड",
-                    )
-                )
-
-                has_target = (
-                    has_youtube
-                    or has_google
-                    or has_calculator
-                    or has_notepad
-                )
-
-                if (has_open_action or has_close_action) and has_target:
-                    print(
-                        f"[NIKO ASR] Selected Indic: {indic_text!r}",
-                        flush=True,
-                    )
-                    return indic_text
-
 
         english_text = " ".join(
             segment.text.strip() for segment in english_segments
         ).strip()
 
-        if english_text:
-            print(
-                f"[NIKO ASR] English retry: {english_text!r}",
-                flush=True,
-            )
-            return english_text
+        # Hindi and Marathi recognition
+        hindi_text = self._indic_transcribe(
+            self.hindi, samples
+        )
 
-        return whisper_text
+        marathi_text = self._indic_transcribe(
+            self.marathi, samples
+        )
+
+        print(
+            f"[NIKO ASR TEST] English: {english_text!r}",
+            flush=True,
+        )
+        print(
+            f"[NIKO ASR TEST] Hindi: {hindi_text!r}",
+            flush=True,
+        )
+        print(
+            f"[NIKO ASR TEST] Marathi: {marathi_text!r}",
+            flush=True,
+        )
+
+        # Prefer the language-specific engine first.
+        if language == "hi":
+            candidates = [
+                hindi_text,
+                marathi_text,
+                whisper_text,
+                english_text,
+            ]
+        elif language == "mr":
+            candidates = [
+                marathi_text,
+                hindi_text,
+                whisper_text,
+                english_text,
+            ]
+        else:
+            candidates = [
+                whisper_text,
+                english_text,
+                hindi_text,
+                marathi_text,
+            ]
+
+        # Resolve commands using the common approved-target system.
+        for candidate in candidates:
+            command = self._resolve_command(candidate)
+
+            if command:
+                print(
+                    f"[NIKO ASR] Selected: {candidate!r}",
+                    flush=True,
+                )
+                print(
+                    f"[NIKO ASR] Normalized command: {command!r}",
+                    flush=True,
+                )
+                return command
+
+        # Preserve ordinary Hindi and Marathi speech.
+        if has_devanagari:
+            if language == "mr" and marathi_text:
+                return marathi_text
+
+            if language == "hi" and hindi_text:
+                return hindi_text
+
+            return hindi_text or marathi_text or whisper_text
+
+        # Preserve ordinary English speech.
+        return english_text or whisper_text

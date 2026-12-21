@@ -23,6 +23,25 @@ class CommandProcessor:
         "calculator khol": "open calculator",
         "notepad kholo": "open notepad",
         "notepad khol": "open notepad",
+        # English ASR variations for Notepad
+        "open mode pad": "open notepad",
+        "open north pad": "open notepad",
+        "close mode pad": "close notepad",
+        "close north pad": "close notepad",
+        # Additional English ASR variations for Notepad
+        "open node bar": "open notepad",
+        "open node pair": "open notepad",
+        "close node bar": "close notepad",
+        "open node pair": "open notepad",
+        "open node bed": "open notepad",
+        "open mode bed": "open notepad",
+        "open not bad": "open notepad",
+        "close node bar": "close notepad",
+        "close node pair": "close notepad",
+	    "close node bed": "close notepad",
+        "close mode bed": "close notepad",
+        "close node bed": "close notepad",
+        "close not bad": "close notepad",
         "calculator ughada": "open calculator",
         "notepad ughada": "open notepad",
         "calculator band karo": "close calculator",
@@ -421,8 +440,25 @@ class CommandProcessor:
                 self.clean_target(match.group(1))
             )
 
+        # 10. Direct website names
+        direct_websites = {
+            "youtube": "youtube",
+            "google": "google",
+            "gmail": "gmail",
+            "github": "github",
+            "chatgpt": "chatgpt",
+            "chat gpt": "chatgpt",
+        }
 
-        # 10. Open a website
+        if command in direct_websites:
+            return self.make_result(
+                recognized_text,
+                "open_website",
+                direct_websites[command]
+            )
+
+
+        # 11. Open a website
         match = re.fullmatch(
             r"(?:open|launch|start)\s+(?:the\s+)?(.+)",
             command

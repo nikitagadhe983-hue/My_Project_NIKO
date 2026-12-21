@@ -31,34 +31,72 @@ class WakeWordDetector:
         vosk.SetLogLevel(-1)
         self.model = vosk.Model(str(model_path))
 
+        wake_grammar = json.dumps([
+            "hey niko",
+            "hey nico",
+            "hey nikko",
+
+        ])
+
         self.recognizer = vosk.KaldiRecognizer(
             self.model,
             16000,
+            wake_grammar
         )
 
         self.recognizer.SetWords(True)
+        self.last_partial_text = ""
 
-    
+
     def process_audio(self, audio_data):
         if not self.recognizer.AcceptWaveform(audio_data):
+            try:
+                partial = json.loads(
+                    self.recognizer.PartialResult()
+                )
+
+                partial_text = partial.get("partial", "").strip()
+
+                if (
+                    partial_text
+                    and partial_text != self.last_partial_text
+                ):
+                    print(
+                        f"[WAKE DEBUG] Partial: {partial_text}",
+                        flush=True
+                    )
+
+                    self.last_partial_text = partial_text
+
+            except (ValueError, TypeError):
+                pass
+
             return False
 
         try:
             result = json.loads(self.recognizer.Result())
 
             text = result.get("text", "").lower().strip()
+
+            print(
+                f"[WAKE DEBUG] Final: {text}",
+                flush=True
+            )
+
             text = re.sub(r"[^a-z ]", "", text)
             text = " ".join(text.split())
 
-            # Accept common Vosk spellings of Niko.
             accepted_phrases = (
                 "hey niko",
                 "hey nico",
                 "hey nikko",
-                "hey nicole",
             )
 
-            if not any(text.startswith(phrase) for phrase in accepted_phrases):
+            if text not in accepted_phrases:
+                print(
+                    "[WAKE DEBUG] Rejected: phrase mismatch",
+                    flush=True
+                )
                 return False
 
             words = result.get("result", [])
@@ -73,21 +111,42 @@ class WakeWordDetector:
             if recognized_words[0] != "hey":
                 return False
 
-            if recognized_words[1] not in ("niko", "nico", "nikko", "nicole"):
+            if recognized_words[1] not in (
+                "niko", "nico", "nikko"
+            ):
+                print(
+                    "[WAKE DEBUG] Rejected: invalid wake name",
+                    flush=True
+                )
                 return False
 
             confidences = [
                 word.get("conf", 0) for word in words[:2]
             ]
+            print(
+                f"[WAKE DEBUG] Word details: {words}",
+                flush=True
+            )
 
-            if min(confidences) < 0.35:
+            print(
+                f"[WAKE DEBUG] Word confidence: {confidences}",
+                flush=True
+            )
+            print(
+                f"[WAKE DEBUG] Minimum confidence: {min(confidences):.3f}",
+                flush=True
+            )
+
+            if min(confidences) < 0.25:
+                print(
+                    "[WAKE DEBUG] Rejected: low confidence",
+                    flush=True
+                )
                 return False
 
             return True
-
-
         except (ValueError, TypeError, KeyError):
             return False
-
     def reset(self):
-        self.recognizer.Reset()        
+        self.recognizer.Reset()
+        self.last_partial_text = ""

@@ -2,6 +2,7 @@
 Say: 'Hey VoiceSmart' followed by a command. No dashboard is opened.
 Speech recognition currently uses Google's online speech service.
 """
+import numpy as np
 import datetime
 import os
 import re
@@ -79,8 +80,8 @@ class VoiceSmart:
         self.wake_queue = queue.Queue(maxsize=5)
         self.wake_ack_event = threading.Event()
         self.command_busy_event = threading.Event()
-                
-    
+
+
     def say(self, text):
         """Speak feedback and allow audio playback to finish."""
 
@@ -152,7 +153,7 @@ class VoiceSmart:
             ) + r"\b"
 
             text = re.sub(
-                pattern, 
+                pattern,
                 "",
                 text,
                 flags=re.IGNORECASE
@@ -203,8 +204,8 @@ class VoiceSmart:
         for i, path in enumerate(matches, 1):
             print(f"{i}. {path}")
         self.say(f"I found {len(matches)} matching file or files. I printed their locations.")
-    
-    
+
+
     def find_and_open_folder(self, folder_name):
         """Search for a folder on the PC and open it if found."""
 
@@ -314,7 +315,7 @@ class VoiceSmart:
             print(f"Could not open folder: {error}", flush=True)
             self.say("I found the folder, but I could not open it.")
 
-    
+
     def ask_local_ai(self, prompt):
         try:
             response = requests.post(self.ollama_url, json={
@@ -416,7 +417,7 @@ class VoiceSmart:
             print(result["message"], flush=True)
             self.say(result["message"])
             return
-        
+
         # Module 3 / applications and websites
         if intent == "open_application":
 
@@ -570,9 +571,9 @@ class VoiceSmart:
             self.say("VoiceSmart is stopping.")
             raise SystemExit
 
-        self.ask_local_ai(command) 
+        self.ask_local_ai(command)
 
-    
+
     def run(self):
         try:
             # Check microphone access before starting background workers.
@@ -620,7 +621,7 @@ class VoiceSmart:
             self.stop_event.set()
             print("[NIKO] Assistant stopped.", flush=True)
 
-    
+
     def audio_listener(self):
         """Continuously monitor the microphone for NIKO's wake phrase."""
 
@@ -664,6 +665,16 @@ class VoiceSmart:
                     target_rate,
                     rate_state,
                 )
+                audio_array = np.frombuffer(converted, dtype=np.int16)
+                volume = audioop.rms(converted, 2)
+                print(f"[MIC RMS] {volume}", flush=True)
+
+                # mic_level =np.sqrt(
+                #     np.mean(audio_array.astype(np.float32) ** 2)
+                # )
+
+                # print(f"[MIC TEST] Volume: {mic_level:.2f}", flush=True)
+
                 # Ignore all microphone audio while a command is executing.
                 if self.command_busy_event.is_set():
                     continue
@@ -691,13 +702,10 @@ class VoiceSmart:
                 if not self.wake_ack_event.is_set():
                     continue
 
-                
-
                 # Start recording the user's command after acknowledgement.
                 command_frames.append(converted)
                 waiting_chunks += 1
 
-                volume = audioop.rms(converted, 2)
 
                 if volume > 300:
                     speech_started = True
@@ -706,7 +714,7 @@ class VoiceSmart:
                     silence_chunks += 1
 
                 # Finish after speech followed by silence.
-                if speech_started and silence_chunks >= 9:
+                if speech_started and silence_chunks >= 12:
                     command_audio = sr.AudioData(
                         b"".join(command_frames),
                         target_rate,
@@ -759,7 +767,7 @@ class VoiceSmart:
             audio.terminate()
             print("[NIKO] Microphone listener stopped.", flush=True)
 
-    
+
     def wake_response_worker(self):
         """Respond to detected wake phrases."""
         while not self.stop_event.is_set():

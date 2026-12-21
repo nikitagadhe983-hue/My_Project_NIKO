@@ -65,6 +65,73 @@ class DesktopAutomation:
             "chatgpt": "https://chatgpt.com",
         }
 
+        # Common English, Hindi and Marathi target aliases
+        self.target_aliases = {
+            # Applications
+            "notepad": (
+                "notepad", "note pad", "नोटपैड", "नोट पैड",
+                "नोटपॅड", "नोट पॅड", "नोट पट", "नोड पॅड",
+            ),
+            "calculator": (
+                "calculator", "calc", "कैलकुलेटर",
+                "कॅल्क्युलेटर", "कॅल्क्युलेटर",
+            ),
+            "paint": (
+                "paint", "mspaint", "पेंट",
+            ),
+            "file explorer": (
+                "file explorer", "explorer", "फाइल एक्सप्लोरर",
+                "फाईल एक्सप्लोरर",
+            ),
+            "command prompt": (
+                "command prompt", "cmd", "कमांड प्रॉम्प्ट",
+            ),
+            "powershell": (
+                "powershell", "पावरशेल",
+            ),
+            "vs code": (
+                "vs code", "vscode", "visual studio code",
+                "वी एस कोड", "व्ही एस कोड",
+            ),
+            "chrome": (
+                "chrome", "google chrome", "क्रोम",
+                "गूगल क्रोम",
+            ),
+            "edge": (
+                "edge", "microsoft edge", "एज",
+                "माइक्रोसॉफ्ट एज",
+            ),
+            "word": (
+                "word", "microsoft word", "वर्ड",
+                "माइक्रोसॉफ्ट वर्ड",
+            ),
+            "excel": (
+                "excel", "microsoft excel", "एक्सेल",
+                "माइक्रोसॉफ्ट एक्सेल",
+            ),
+
+            # Websites
+            "youtube": (
+                "youtube", "you tube", "यूट्यूब",
+                "यु ट्यूब", "युट्युब",
+            ),
+            "google": (
+                "google", "गूगल", "गुगल",
+            ),
+            "gmail": (
+                "gmail", "जीमेल", "जी मेल",
+            ),
+            "github": (
+                "github", "git hub", "गिटहब",
+                "गिथब", "गीथब",
+            ),
+            "chatgpt": (
+                "chatgpt", "chat gpt", "चैटजीपीटी",
+                "चैट जीपीटी",
+            ),
+        }
+
+
         # Configured project folders
         self.configured_paths = {
             "django project": (
@@ -86,7 +153,7 @@ class DesktopAutomation:
         name = str(name or "").strip().lower()
         return self.aliases.get(name, name)
 
-    
+
     # ---------------- OPEN APPLICATION ----------------
 
     def open_application(self, app_name):
@@ -135,17 +202,9 @@ class DesktopAutomation:
 
     # ---------------- OPEN WEBSITE ----------------
 
-    
-    
-    def open_website(self, site_name):
 
-        websites = {
-            "youtube": "https://www.youtube.com",
-            "google": "https://www.google.com",
-            "gmail": "https://mail.google.com/mail/u/0/",
-            "github": "https://github.com",
-            "chatgpt": "https://chatgpt.com",
-        }
+
+    def open_website(self, site_name):
 
         name = str(site_name or "").strip().lower()
         url = self.websites.get(name)
@@ -401,8 +460,8 @@ class DesktopAutomation:
 
         return pids
 
-    
-   
+
+
     @staticmethod
     def request_window_close(pid, expected_title=None):
 
@@ -492,7 +551,7 @@ class DesktopAutomation:
 
     # ---------------- CLOSE APPLICATION ----------------
 
-    
+
     def close_application(self, app_name):
 
         # Normalize application name
