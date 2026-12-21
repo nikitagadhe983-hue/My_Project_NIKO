@@ -1,4 +1,9 @@
-SpeechRecognition
-PyAudio
-pyttsx3
-requests
+﻿numpy==2.2.6
+SpeechRecognition==3.17.0
+PyAudio==0.2.14
+pyttsx3==2.99
+requests==2.34.2
+faster-whisper==1.2.1
+sherpa-onnx==2.0.4
+vosk==0.3.45
+pywin32==312

@@ -1,4 +1,4 @@
-﻿.venv/
+.venv/
 venv/
 __pycache__/
 *.pyc
@@ -9,3 +9,12 @@ models/**/*.onnx
 models/**/*.zip
 models/vosk-model-small-en-us-0.15/
 whisper_test.wav
+
+# Local backup files
+*_backup*.py
+*_pre_niko_backup.py
+*_pre_sync_backup.py
+
+# Environment and secret files
+.env.*
+!.env.example
